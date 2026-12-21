@@ -591,14 +591,7 @@ const TravelogMapModule = (() => {
     let loadedTileCount = 0;
     let tileErrorCount = 0;
 
-    const openStreetMapTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      maxZoom: 19,
-      detectRetina: true,
-      crossOrigin: true,
-      referrerPolicy: 'strict-origin-when-cross-origin'
-    });
-
+    const openStreetMapTiles = streetTiles();
     const cartoVoyagerTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
       maxZoom: 20,
@@ -1336,6 +1329,17 @@ const TravelogMapModule = (() => {
     if (error.code === 2) return t('현재 위치를 확인할 수 없습니다. GPS 또는 네트워크 상태를 확인해 주세요.', 'Your location is unavailable. Check GPS or network status.', '現在地を確認できません。GPSまたはネットワーク状態を確認してください。');
     if (error.code === 3) return t('위치 확인 시간이 초과되었습니다. 다시 시도해 주세요.', 'Location request timed out. Please try again.', '位置情報の取得がタイムアウトしました。もう一度お試しください。');
     return t('위치를 가져오지 못했습니다.', 'Could not get your location.', '位置情報を取得できませんでした。');
+  }
+
+  function streetTiles() {
+    return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19,
+      detectRetina: true,
+      crossOrigin: true,
+      referrerPolicy: 'strict-origin-when-cross-origin'
+    });
+
   }
 
   function requestCurrentLocation(afterSuccess, shouldPan = true) {
@@ -2801,6 +2805,7 @@ const TravelogMapModule = (() => {
     clearCreatorPins: deleteAllGuidePins,
     deleteAllGuidePins,
     clearPinMarkersFromMap,
+    createGroupMap: (el) => L.map(el, {layers:[streetTiles()]}).setView(map?.getCenter() || [36,128], map?.getZoom() || 7),
     requestCurrentLocation: requestCurrentLocation,
     startRealtimeLocationTracking: startRealtimeLocationTracking,
     stopRealtimeLocationTracking: stopRealtimeLocationTracking,
