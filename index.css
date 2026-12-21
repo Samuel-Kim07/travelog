@@ -3838,6 +3838,32 @@ nav.bottom-nav {
   border: 1.5px solid rgba(112, 162, 183, 0.24);
   box-shadow: 0 24px 70px rgba(43, 58, 66, 0.2);
 }
+.profile-manager-modal.guide-arrival-sheet.active {
+  align-items: flex-end;
+  padding: 0 10px calc(10px + env(safe-area-inset-bottom, 0px) + var(--browser-ui-bottom-offset, 0px));
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+}
+.guide-arrival-sheet > .profile-manager-card {
+  display: flex;
+  width: 100% !important;
+  max-height: min(38%, max(88px, 50% - 68px), 360px);
+  padding: 14px !important;
+  overflow: hidden;
+  pointer-events: auto;
+  border-radius: 20px;
+  box-shadow: 0 4px 24px rgba(35, 60, 75, .2);
+}
+.guide-arrival-sheet > .profile-manager-card > div {
+  width: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.guide-arrival-sheet #published-guide-memo-list-items { max-height: none !important; }
+.guide-arrival-sheet #published-guide-memo-media :is(img, video) { max-height: 20dvh !important; }
 .profile-manager-topbar {
   display: flex;
   align-items: flex-start;

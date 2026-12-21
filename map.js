@@ -587,44 +587,7 @@ const TravelogMapModule = (() => {
     }
 
     // 2. Add Map Tiles
-    // CARTO 타일이 모바일/브라우저 환경에서 막히는 경우가 있어 OpenStreetMap 기본 타일을 1순위로 사용합니다.
-    let loadedTileCount = 0;
-    let tileErrorCount = 0;
-
-    const openStreetMapTiles = streetTiles();
-    const cartoVoyagerTiles = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-      maxZoom: 20,
-      detectRetina: true,
-      crossOrigin: true,
-      referrerPolicy: 'strict-origin-when-cross-origin'
-    });
-
-    openStreetMapTiles.addTo(map);
-
-    const fallbackTimer = setTimeout(() => {
-      if (loadedTileCount === 0) {
-        console.warn('[Travelog Map] No map tiles loaded within timeout. Showing iframe fallback.');
-        renderFallbackMap('지도 타일 서버 응답이 늦거나 차단되어 iframe 지도로 표시합니다.');
-      }
-    }, 6500);
-
-    openStreetMapTiles.on('tileload', () => {
-      loadedTileCount++;
-      clearTimeout(fallbackTimer);
-    });
-
-    // 타일 로딩 에러가 반복되면 빈 화면 대신 iframe 지도를 보여줍니다.
-    openStreetMapTiles.on('tileerror', (e) => {
-      tileErrorCount++;
-      console.warn('[Travelog Map] OpenStreetMap tile load error:', e);
-      if (tileErrorCount >= 3 && loadedTileCount === 0) {
-        renderFallbackMap('OpenStreetMap 타일이 현재 브라우저에서 차단되어 iframe 지도로 표시합니다.');
-      }
-    });
-    cartoVoyagerTiles.on('tileerror', (e) => {
-      console.warn('[Travelog Map] CARTO tile load error:', e);
-    });
+    attachBaseTiles(map, () => renderFallbackMap('지도 타일 서버 응답이 늦거나 차단되어 iframe 지도로 표시합니다.'));
 
     // 모바일/탭 전환 시 지도 영역 크기 계산이 늦어지는 문제 보정
     setTimeout(() => {
@@ -1331,15 +1294,114 @@ const TravelogMapModule = (() => {
     return t('위치를 가져오지 못했습니다.', 'Could not get your location.', '位置情報を取得できませんでした。');
   }
 
+  // Share provider selection for this page, never Leaflet layer instances.
+  const osmUnavailable = new EventTarget();
+  let preferCarto = location.protocol === 'file:';
+
   function streetTiles() {
-    return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    // A blocked response may itself be a valid PNG. Check HTTP status before
+    // assigning the image, without a second request or bypassing browser cache.
+    const requests = new WeakMap();
+    const StreetLayer = L.TileLayer.extend({
+      createTile(coords, done) {
+        const tile = document.createElement('img');
+        tile.alt = '';
+        const controller = new AbortController();
+        requests.set(tile, controller);
+        fetch(this.getTileUrl(coords), {
+          signal: controller.signal,
+          referrerPolicy: 'strict-origin-when-cross-origin'
+        }).then(response => {
+          if (!response.ok) throw Object.assign(new Error(response.statusText), {status: response.status});
+          return response.blob();
+        }).then(blob => {
+          if (controller.signal.aborted) return;
+          const url = URL.createObjectURL(blob);
+          const release = () => URL.revokeObjectURL(url);
+          controller.signal.addEventListener('abort', release, {once: true});
+          tile.onload = tile.onerror = event => {
+            release();
+            requests.delete(tile);
+            if (!controller.signal.aborted) done(event.type === 'load' ? null : event, tile);
+          };
+          tile.src = url;
+        }).catch(error => {
+          if (!controller.signal.aborted) done(error, tile);
+        });
+        return tile;
+      }
+    });
+    return new StreetLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
       maxZoom: 19,
-      detectRetina: true,
-      crossOrigin: true,
-      referrerPolicy: 'strict-origin-when-cross-origin'
-    });
+      detectRetina: true
+    }).on('tileunload', ({tile}) => requests.get(tile)?.abort());
+  }
 
+  function attachBaseTiles(target, onUnavailable) {
+    let layer, timer, failures, loaded, recovery;
+    function install(carto) {
+      clearTimeout(timer);
+      if (layer) target.removeLayer(layer);
+      failures = 0;
+      loaded = false;
+      layer = carto ? L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+        maxZoom: 20,
+        detectRetina: true,
+        crossOrigin: true,
+        referrerPolicy: 'strict-origin-when-cross-origin'
+      }) : streetTiles();
+      function unavailable() {
+        clearTimeout(timer);
+        if (!carto) {
+          preferCarto = true;
+          osmUnavailable.dispatchEvent(new Event('blocked'));
+        } else if (!loaded && !recovery) {
+          recovery = onUnavailable();
+        }
+      }
+      layer.on('loading', () => {
+        if (!loaded && target.getContainer().clientWidth) {
+          clearTimeout(timer);
+          timer = setTimeout(unavailable, 6500);
+        }
+      });
+      layer.on('tileload', () => {
+        recovery?.();
+        recovery = null;
+        loaded = true;
+        failures = 0;
+        clearTimeout(timer);
+      });
+      layer.on('tileerror', ({tile, error}) => {
+        tile.style.visibility = 'hidden';
+        if (error?.status === 403 || ++failures === 3) unavailable();
+      });
+      layer.addTo(target);
+    }
+    const switchProvider = () => install(true);
+    if (!preferCarto) osmUnavailable.addEventListener('blocked', switchProvider, {once:true});
+    target.once('unload', () => {
+      clearTimeout(timer);
+      osmUnavailable.removeEventListener('blocked', switchProvider);
+    });
+    install(preferCarto);
+    return target;
+  }
+
+  function createGroupMap(el) {
+    const groupMap = L.map(el).setView(map?.getCenter() || [36,128], map?.getZoom() || 7);
+    return attachBaseTiles(groupMap, () => {
+      const notice = L.control({position:'bottomleft'});
+      notice.onAdd = () => {
+        const message = L.DomUtil.create('div', 'glass-panel');
+        message.textContent = '지도 배경을 불러오지 못했습니다.';
+        return message;
+      };
+      notice.addTo(groupMap);
+      return () => notice.remove();
+    });
   }
 
   function requestCurrentLocation(afterSuccess, shouldPan = true) {
@@ -2217,7 +2279,7 @@ const TravelogMapModule = (() => {
     if (!modal) {
       modal = document.createElement('div');
       modal.id = 'published-guide-memo-list-popup';
-      modal.className = 'profile-manager-modal active';
+      modal.className = 'profile-manager-modal active guide-arrival-sheet';
       modal.style.zIndex = '3350';
       modal.innerHTML = `
         <div class="profile-manager-card glass-panel" style="max-width:480px;width:92%;padding:24px;position:relative;">
@@ -2251,13 +2313,14 @@ const TravelogMapModule = (() => {
           if (!node) return;
           modal.classList.remove('active');
           modal.setAttribute('aria-hidden', 'true');
-          openPublishedGuideMemoPopup(node);
+          openPublishedGuideMemoPopup(node, { arrival: true });
         });
       });
     }
 
     modal.classList.add('active');
     modal.setAttribute('aria-hidden', 'false');
+    modal.querySelector('.profile-manager-card > div').scrollTop = 0;
   }
 
   let memoPlaybackCleanup = null;
@@ -2332,7 +2395,7 @@ const TravelogMapModule = (() => {
     }
   }
 
-  function openPublishedGuideMemoPopup(node) {
+  function openPublishedGuideMemoPopup(node, { arrival = false } = {}) {
     clearMemoPlayback();
     let modal = document.getElementById('published-guide-memo-popup');
     if (!modal) {
@@ -2354,6 +2417,8 @@ const TravelogMapModule = (() => {
       document.body.appendChild(modal);
       modal.querySelector('#published-guide-memo-close-btn').addEventListener('click', closePublishedGuideMemoPopup);
     }
+    modal.classList.toggle('guide-arrival-sheet', arrival);
+    modal.querySelector('.profile-manager-card > div').scrollTop = 0;
     const titleEl = modal.querySelector('#published-guide-memo-title');
     const mediaEl = modal.querySelector('#published-guide-memo-media');
     const bodyEl = modal.querySelector('#published-guide-memo-body');
@@ -2382,7 +2447,7 @@ const TravelogMapModule = (() => {
     window.TravelogApp.showToast(`${node.name}: ${node.triggerText}`);
     const activeGuide = window.TravelogApp ? window.TravelogApp.getState().activeGuide : null;
     if (activeGuide?.isPublishedGuide) {
-      openPublishedGuideMemoPopup(node);
+      openPublishedGuideMemoPopup(node, { arrival: true });
       return;
     }
 
@@ -2805,7 +2870,7 @@ const TravelogMapModule = (() => {
     clearCreatorPins: deleteAllGuidePins,
     deleteAllGuidePins,
     clearPinMarkersFromMap,
-    createGroupMap: (el) => L.map(el, {layers:[streetTiles()]}).setView(map?.getCenter() || [36,128], map?.getZoom() || 7),
+    createGroupMap,
     requestCurrentLocation: requestCurrentLocation,
     startRealtimeLocationTracking: startRealtimeLocationTracking,
     stopRealtimeLocationTracking: stopRealtimeLocationTracking,

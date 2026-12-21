@@ -60,7 +60,8 @@
     frame('여행그룹',btn('＋ 그룹 만들기','create','',true)+
       groups.map(g=>`<article>${heading(g)}${g.state==='invited'?
         `<p>${esc(g.host)}님이 초대했습니다.</p>${btn('참여','accepted',g.id,true)}${btn('거절','declined',g.id)}`:
-        upcoming(g.meetings?.[0])+btn('그룹 보기','open',g.id,true)}</article>`).join('')+
+        upcoming(g.meetings?.[0])+btn('그룹 보기','open',g.id,true)+
+        (g.leader===user?btn('그룹 삭제','delete',g.id):'')}</article>`).join('')+
       (!groups.length?'<p>친구와 첫 여행을 계획해 보세요.</p>':'')+
       `<label>모임 알림 <select id="tg-time">${[0,10,30,60,1440].map(n=>`<option value="${n}" ${n===reminder()?'selected':''}>${n===1440?'하루 전':n===60?'1시간 전':n?n+'분 전':'끔'}</option>`).join('')}</select></label>
       <small>여행그룹을 연 뒤 이 페이지가 실행되는 동안 알립니다.</small>`+
@@ -79,7 +80,18 @@
     frame('그룹 만들기',form('create',field('그룹명','body','text','',60)+
       '<label>대표 이미지<select name="cover"><option>🏝️</option><option>⛰️</option><option>🚆</option><option>🏕️</option></select></label>'+
       field('시작일','starts','date')+field('종료일','ends','date')+field('설명','description','text','',500,false)+
-      '<h3>친구 초대</h3>'+choices(),'그룹 만들기'));
+      '<h3>친구 초대</h3>'+choices()+btn('취소','cancel-create'),'그룹 만들기'));
+  }
+  function canDiscardGroup() {
+    const form=$('form[data-op="create"]');
+    if(!form) return true;
+    if(busy) return false;
+    const changed=Array.from(form.elements).some(el=>{
+      if(el.tagName==='SELECT') return el.selectedIndex!==0;
+      if(el.tagName!=='INPUT') return false;
+      return el.type==='checkbox'?el.checked:el.value!==el.defaultValue;
+    });
+    return !changed || confirm('그룹 만들기를 취소할까요?\n작성한 내용과 초대할 친구 선택이 사라집니다.');
   }
   function arrival(e) {
     return ['이동중','도착','늦어요'].map((s,i)=>btn(['출발했어요','도착했어요','늦어요'][i],'arrival',e.id+'|'+s,
@@ -213,6 +225,10 @@
   });
   window.addEventListener('popstate',()=>{
     if(!panel.open) return;
+    if(page==='그룹 만들기' && !canDiscardGroup()) {
+      history.pushState({travelGroup:true},'');
+      return;
+    }
     if(page==='closing'||busy||page==='여행그룹') {
       version++;
       map?.remove();
@@ -245,12 +261,16 @@
     if(!button) return;
     const {action,value}=button.dataset;
     if(action==='back') return history.back();
-    if(action==='close') return close();
+    if(action==='close') {
+      if(canDiscardGroup()) close();
+      return;
+    }
     run(async()=>{
       const item=events.find(x=>x.id===value), token=version;
       switch(action) {
         case 'notify': return Notification.requestPermission();
         case 'create': return create();
+        case 'cancel-create': return history.back();
         case 'open': tab='채팅'; return refresh(value);
         case 'tab': tab=value; return refresh(group.id);
         case 'pin': tab='지도'; return detail(item);
@@ -273,9 +293,17 @@
           await rpc(action,{gid:value});
           if(token===version) await refresh();
           return;
-        case 'delete':
-          if(!confirm('여행그룹을 삭제하시겠습니까?\n그룹의 일정, 모임, 채팅 정보가 더 이상 표시되지 않습니다.')) return;
-          break;
+        case 'delete': {
+          const target=value?groups.find(g=>g.id===value):group;
+          if(!target || target.leader!==user) return;
+          if(!confirm(`‘${target.name}’ 여행그룹을 삭제하시겠습니까?\n모든 멤버에게 그룹의 일정, 모임, 채팅 정보가 더 이상 표시되지 않습니다.`)) return;
+          await rpc('delete',{gid:target.id});
+          if(token!==version) return;
+          groups=groups.filter(g=>g.id!==target.id);
+          trigger.textContent='여행그룹 보기 · '+groups.length;
+          list();
+          return;
+        }
         case 'remove': case 'leave':
           if(!confirm(action==='leave'?'그룹에서 나가시겠습니까?':'그룹에서 제외하시겠습니까?')) return;
           break;

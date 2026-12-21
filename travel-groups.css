@@ -21,6 +21,7 @@
 #tg button { font-size:13px; cursor:pointer; font-weight:600; margin:3px 2px; background:#e6f1f6 }
 #tg .tg-tabs button { flex:1; padding:4px 0; margin:0 }
 #tg button.chosen { background:var(--grad-pink-purple,#7655c0); color:white }
+#tg button[data-action=delete] { color:#a22b50; background:#fff1f4; border-color:#efc5d0 }
 #tg label { display:block; margin:10px 0 }
 #tg input:not([type=checkbox]),#tg select { display:block; width:100%; font-size:16px }
 #tg form[data-op=chat] { position:sticky; bottom:0; background:#f7fbff }
