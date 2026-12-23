@@ -17,7 +17,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
   <!-- Core Stylesheet -->
-  <link rel="stylesheet" href="index.css?v=1063">
+  <link rel="stylesheet" href="index.css?v=1064">
   <link rel="stylesheet" href="travel-groups.css?v=2">
   <link rel="stylesheet" href="memo-fullscreen.css">
   <link rel="stylesheet" href="memo-edit.css?v=3">
@@ -226,6 +226,7 @@
             </div>
             <div class="location-guide-heading-actions">
               <span id="location-guide-status" class="location-guide-status" data-localize="location_guide_ready">대기</span>
+              <button type="button" id="location-guide-quick-stop" aria-label="가이드 끝내기" hidden></button>
               <button type="button" id="location-guide-collapse-btn" class="location-guide-collapse-btn" aria-expanded="true" aria-controls="location-guide-collapsible-content" aria-label="진행 중인 가이드 접기">
                 <img src="assets/icons/ui/folding.svg" alt="" aria-hidden="true">
               </button>
@@ -823,7 +824,8 @@
     </div>
 
     <!-- Bottom Navigation Bar -->
-    <nav class="bottom-nav">
+    <button type="button" id="tour-nav-toggle" aria-controls="bottom-nav" aria-expanded="true" aria-label="하단 메뉴 접기"></button>
+    <nav class="bottom-nav" id="bottom-nav">
       <div class="nav-item active" data-tab="home-tab">
         <img class="nav-icon" src="assets/icons/ui/home.svg" alt="" aria-hidden="true">
         <span data-localize="nav_home">홈</span>
@@ -1737,7 +1739,7 @@
   <script src="creator.js?v=1028" defer></script>
   <script src="adventure.js?v=1003" defer></script>
   <script src="languages.js?v=1002" defer></script>
-  <script src="app.js?v=1042" defer></script>
+  <script src="app.js?v=1043" defer></script>
   <script src="travel-groups.js?v=2" defer></script>
   <script src="memo-fullscreen.js"></script>
   <script src="memo-edit.js?v=3"></script>

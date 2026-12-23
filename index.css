@@ -669,8 +669,68 @@ nav.bottom-nav {
   line-height: 1.2;
 }
 
-.location-active-guide-panel.is-collapsed .location-guide-status {
+#location-guide-quick-stop, #tour-nav-toggle {
   display: none;
+  cursor: pointer;
+  place-items: center;
+  padding: 0;
+}
+.location-active-guide-panel.is-collapsed #location-guide-quick-stop:not([hidden]) {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 11px;
+  background: #db777b;
+}
+#location-guide-quick-stop::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  background: white;
+}
+.location-active-guide-panel.is-collapsed .location-guide-heading {
+  gap: 5px;
+}
+.location-active-guide-panel.is-collapsed .location-guide-status {
+  padding: 4px 6px;
+  white-space: nowrap;
+}
+#app-container:has(#map-tab.active) #tour-nav-toggle.tour-running {
+  display: grid;
+  position: absolute;
+  z-index: 1001;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--nav-height) + 42px + env(safe-area-inset-bottom, 0px));
+  width: 60px;
+  height: 36px;
+  border-radius: 20px;
+  border: 2px solid white;
+  background: #53899a;
+  box-shadow: 0 3px 12px #25495940;
+  transition: bottom .3s ease;
+}
+#tour-nav-toggle::before {
+  content: "";
+  width: 11px;
+  height: 11px;
+  border-right: 3px solid white;
+  border-bottom: 3px solid white;
+  transform: translateY(-3px) rotate(45deg);
+}
+#app-container:has(#map-tab.active) #tour-nav-toggle.tour-running[aria-expanded="false"] {
+  bottom: calc(6px + env(safe-area-inset-bottom, 0px));
+}
+#tour-nav-toggle[aria-expanded="false"]::before {
+  transform: translateY(3px) rotate(225deg);
+}
+#app-container:has(#map-tab.active) #tour-nav-toggle.tour-running[aria-expanded="false"] + nav.bottom-nav {
+  transform: translate(-50%, calc(100% + 60px + env(safe-area-inset-bottom, 0px)));
+  pointer-events: none;
+  visibility: hidden;
+  transition: transform .3s ease, visibility 0s .3s;
 }
 
 .location-active-guide-panel.is-collapsed .location-guide-collapsible-content {

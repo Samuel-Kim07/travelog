@@ -2802,6 +2802,7 @@ window.startGuideFromHome = async function(guideId) {
   TravelogState.activeGuide = buildActiveGuideFromHomeGuide(guideId);
   TravelogState.guideRunActive = true;
   TravelogState.locationGuideStarted = false;
+  window.setLocationGuidePanelCollapsed(false);
 
   // Perform programmatic tab switch to Map
   const navItems = document.querySelectorAll('.nav-item');
@@ -5061,11 +5062,26 @@ window.updateMapLayoutForMode = function(mode) {
   }
 };
 
+function updateTourNavigation(collapsed) {
+  const toggle = document.getElementById('tour-nav-toggle');
+  const running = TravelogState.guideRunActive && TravelogState.locationGuideStarted;
+  toggle.classList.toggle('tour-running', running);
+  toggle.setAttribute('aria-expanded', String(!collapsed));
+  toggle.setAttribute('aria-label', collapsed
+    ? localizedText('하단 메뉴 펼치기', 'Show navigation', '下部メニューを開く')
+    : localizedText('하단 메뉴 접기', 'Hide navigation', '下部メニューを閉じる'));
+}
+
 window.renderLocationGuidePanel = function() {
   const panel = document.getElementById('location-active-guide-panel');
   if (!panel) return;
 
   const guide = TravelogState.guideRunActive ? TravelogState.activeGuide : null;
+  const started = Boolean(guide && TravelogState.locationGuideStarted);
+  const quickStop = document.getElementById('location-guide-quick-stop');
+  quickStop.hidden = !started;
+  quickStop.setAttribute('aria-label', localizedText('가이드 끝내기', 'End guide', 'ガイドを終了'));
+  if (!started) updateTourNavigation(false);
   if (!guide) {
     panel.hidden = true;
     panel.classList.remove('is-running');
@@ -5104,6 +5120,8 @@ window.startCurrentGuideTracking = function() {
   if (!TravelogState.activeGuide) return;
   TravelogState.guideRunActive = true;
   TravelogState.locationGuideStarted = true;
+  window.setLocationGuidePanelCollapsed(true);
+  updateTourNavigation(true);
   window.TravelogMapModule?.startRealtimeLocationTracking?.();
   window.renderLocationGuidePanel?.();
   showToast(localizedText('현재 위치 기반 가이드를 시작합니다.', 'Starting the guide from your current location.', '現在地からガイドを開始します。'));
@@ -5114,6 +5132,7 @@ window.stopCurrentGuide = function() {
   TravelogState.guideRunActive = false;
   TravelogState.locationGuideStarted = false;
   TravelogState.activeGuide = null;
+  window.setLocationGuidePanelCollapsed(false);
   window.TravelogMapModule?.stopRealtimeLocationTracking?.(false);
   window.TravelogMapModule?.renderTour?.();
   window.renderLocationGuidePanel?.();
@@ -5129,6 +5148,7 @@ window.setLocationGuidePanelCollapsed = function(collapsed) {
   if (!panel || !button) return;
 
   panel.classList.toggle('is-collapsed', Boolean(collapsed));
+  document.getElementById('location-guide-collapsible-content').inert = Boolean(collapsed);
   button.setAttribute('aria-expanded', String(!collapsed));
   button.setAttribute('aria-label', localizedText(
     collapsed ? '진행 중인 가이드 펼치기' : '진행 중인 가이드 접기',
@@ -5148,6 +5168,10 @@ window.toggleLocationGuidePanel = function() {
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('location-guide-start-btn')?.addEventListener('click', window.startCurrentGuideTracking);
   document.getElementById('location-guide-stop-btn')?.addEventListener('click', window.stopCurrentGuide);
+  document.getElementById('location-guide-quick-stop').addEventListener('click', window.stopCurrentGuide);
+  document.getElementById('tour-nav-toggle').addEventListener('click', event => {
+    updateTourNavigation(event.currentTarget.getAttribute('aria-expanded') === 'true');
+  });
   document.getElementById('location-guide-preview-btn')?.addEventListener('click', () => window.TravelogMapModule?.startActiveGuidePreview?.());
   document.getElementById('location-guide-collapse-btn')?.addEventListener('click', window.toggleLocationGuidePanel);
   window.renderLocationGuidePanel?.();
